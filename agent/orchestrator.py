@@ -41,7 +41,8 @@ def _history_to_contents(history):
 
 def run_chat_turn(question: str, history, ctx, turn_number: int, past_warmup: bool,
                    image_data: str = None, image_mime: str = None,
-                   image_unavailable: bool = False):
+                   image_unavailable: bool = False,
+                   support_mode: bool = False, card_allowed: bool = True):
     """Returns answer text, or None if Gemini is unconfigured/unavailable
     (callers fall back to a rule-based responder). Side effects — a UI
     action to surface, whether the thread should close, the tool trace —
@@ -60,7 +61,10 @@ def run_chat_turn(question: str, history, ctx, turn_number: int, past_warmup: bo
     if not client.is_configured():
         return None
 
-    system_instruction = prompt.build_system_prompt(ctx.language, turn_number, past_warmup, ctx.user_name)
+    system_instruction = prompt.build_system_prompt(
+        ctx.language, turn_number, past_warmup, ctx.user_name,
+        support_mode=support_mode, card_allowed=card_allowed,
+    )
     contents = _history_to_contents(history)
     current_parts = [{"text": question}]
     if image_data and image_mime:
@@ -80,7 +84,7 @@ def run_chat_turn(question: str, history, ctx, turn_number: int, past_warmup: bo
     # On a turn with a photo, tools are withheld entirely: the reply must be
     # just the concern question, never a ticket/connect-card/resolve action
     # taken off a photo the visitor hasn't explained yet.
-    tools = [] if (image_data and image_mime) or image_unavailable else tool_schemas.ALL_TOOLS
+    tools = [] if (image_data and image_mime) or image_unavailable else tool_schemas.tools_for_turn(card_allowed)
 
     for _ in range(MAX_ITERATIONS):
         try:

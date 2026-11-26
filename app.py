@@ -17,6 +17,7 @@ load_dotenv()
 
 from agent import context as agent_context
 from agent import orchestrator as agent_orchestrator
+from agent import support_intent
 from integrations import faq_client, link_token, photo_storage, recommend_flow_client, s3_client
 from services import ticket_service
 from dashboard import auth as dashboard_auth
@@ -449,12 +450,7 @@ def answer_claims_escalation(answer: str) -> bool:
 # never showed up. Also covers the reverse case: the visitor says "yes"
 # to a connect offer the BOT made last turn, and the card still has to
 # show up even if this turn's reply doesn't repeat the word "connect".
-_CONNECT_OFFER_PHRASES = [
-    'connect you', 'connect now', 'want to connect', 'tap below',
-    'connect right now', 'talking to someone', 'talk to someone',
-    'connecting you', 'connect karu', 'connect kar doon', 'connect kardu',
-    'connect karoon', 'jodu', 'jod doon', 'jod du', 'jod sakti',
-]
+_CONNECT_OFFER_PHRASES = support_intent.CONNECT_OFFER_PHRASES
 
 _AFFIRMATIVE_REPLIES = [
     'yes', 'yeah', 'yep', 'yup', 'sure', 'please connect', 'connect me',
@@ -825,7 +821,19 @@ def ask():
         app.logger.warning('Photo marker in question but image could not be loaded: %r', question[:200])
     dashboard_db.ensure_conversation(session_id, ctx.user_id, ltv=ctx.ltv)
 
-    if is_prediction_intent(question, lang):
+    # Two modes (see agent/support_intent.py): SUPPORT (payment/refund/
+    # account/delete/other problems — resolve or ticket, never sell) and
+    # GUIDANCE (everything else). The recommended-astrologer card may appear
+    # in guidance mode only, and at most ONCE per session. Decided here in
+    # code and enforced by a final gate below, because prompt-only rules
+    # about the card proved unreliable in live testing. A severe/legal
+    # complaint is always support, even when no support keyword matched.
+    is_severe, is_legal_threat = is_severe_complaint(question, lang)
+    support_category = support_intent.is_support_mode(question, history) or ('issue' if is_severe else None)
+    support_mode = support_category is not None
+    card_allowed = not support_mode and not dashboard_db.session_card_shown(session_id)
+
+    if card_allowed and is_prediction_intent(question, lang):
         # Never let a prediction/fortune question reach the model at all —
         # deflect before it runs. Added after live testing showed the
         # agent's own trigger_recommend_astrologer call for this case
@@ -852,6 +860,7 @@ def ask():
             question, history, ctx, turn_number, past_warmup,
             image_data=image_data, image_mime=image_mime,
             image_unavailable=image_unavailable,
+            support_mode=support_mode, card_allowed=card_allowed,
         )
         answer = fix_mixed_language_opener(answer, lang)
         source = 'agent'
@@ -875,7 +884,7 @@ def ask():
             answer = rule_based_answer(question, lang, intent)
             source = 'rule_based'
         elif (
-            not ctx.ui_action and past_warmup and intent is not None
+            card_allowed and not ctx.ui_action and past_warmup and intent is not None
             and intent not in _SAFETY_NET_EXCLUDED_INTENTS
             and not _contains_any(normalize_text(question), _lang_list(ISSUE_OVERRIDE_KEYWORDS, lang))
         ):
@@ -905,7 +914,7 @@ def ask():
             # override terms, so it's unaffected.
             ctx.ui_action = recommend_flow_client.trigger(lang, None, concern_for_intent(intent))
 
-        if not ctx.ui_action and past_warmup and (
+        if card_allowed and not ctx.ui_action and past_warmup and (
             answer_offers_connect(answer)
             or (answer_offers_connect(last_bot_message(history)) and is_affirmative_reply(question))
         ):
@@ -920,7 +929,6 @@ def ask():
             # the no-backstop warmup-timing note elsewhere).
             ctx.ui_action = recommend_flow_client.trigger(lang, None, concern_for_intent(intent))
 
-    is_severe, is_legal_threat = is_severe_complaint(question, lang)
     if is_severe and not ctx.ticket_raised:
         # Code-level backstop for the ONE must-never-fail rule here: live
         # testing showed the model sometimes CLAIMS it raised a ticket for
@@ -955,6 +963,20 @@ def ask():
             'Auto-escalated by safety net (reply claimed an escalation that never happened)',
             'claim_mismatch_safety_net',
         )
+
+    if not card_allowed:
+        # Final gate — whatever path set a card (the agent's tool call,
+        # search_astrologers' not-found fallback, the coin-credit sheet's
+        # follow-on card), it is withheld in support mode and once one has
+        # already been shown this session. The reply must also never point
+        # at a card that won't appear, so any connect-offer sentence goes.
+        action_type = (ctx.ui_action or {}).get('type')
+        if action_type == 'connect_popup':
+            ctx.ui_action = None
+        elif action_type == 'free_coins_bottomsheet' and ctx.ui_action.get('connect'):
+            ctx.ui_action = {k: v for k, v in ctx.ui_action.items() if k != 'connect'}
+        if answer:
+            answer = support_intent.strip_connect_offers(answer, lang)
 
     s3_client.log_event({
         'session_id': session_id,

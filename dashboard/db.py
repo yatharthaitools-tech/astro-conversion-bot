@@ -774,6 +774,22 @@ def get_open_ticket_for_session(session_id: str, category: str = None) -> dict:
             return _to_dict(cur.fetchone())
 
 
+def session_card_shown(session_id: str) -> bool:
+    """True once the recommended-astrologer card has been shown anywhere in
+    this session (any bot message with card_shown set). /ask uses this to
+    enforce the one-card-per-session rule server-side — the DB, not the
+    client's own history, is the source of truth (a client can drop or
+    reorder history; messages.card_shown is written by record_turn for
+    every turn that surfaced a UI action)."""
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM messages WHERE session_id = %s AND role = 'bot' AND card_shown = TRUE LIMIT 1",
+                (session_id,),
+            )
+            return cur.fetchone() is not None
+
+
 def get_latest_resolved_ticket(user_id: str) -> dict:
     """Most recently Resolved/Closed ticket for this visitor — what #5's
     72-hour reopen window checks against. None if they have no

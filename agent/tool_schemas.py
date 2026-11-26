@@ -167,6 +167,11 @@ SEARCH_ASTROLOGERS = {
 TRIGGER_RECOMMEND_ASTROLOGER = {
     "name": "trigger_recommend_astrologer",
     "description": (
+        "AVAILABILITY: this card is shown AT MOST ONCE per chat and never "
+        "for payment/refund/account/delete or other support messages — "
+        "when it isn't available this turn, this tool is simply not in "
+        "your tool list, and you must not offer, mention or hint at "
+        "connecting them with an astrologer at all.\n\n"
         "CRITICAL: whenever your reply text says anything like 'connect "
         "you', 'tap below', 'here's someone available', or otherwise "
         "references this card or offer, you MUST call this tool in that "
@@ -387,9 +392,9 @@ CREATE_SUPPORT_TICKET = {
         "notified, unless this tool was actually called in this exact "
         "turn and it succeeded. A single reply is EITHER still asking "
         "(hedged apology + the one question, nothing else) OR acting on "
-        "an answer you already have (genuine apology + call this tool + "
-        "offer to connect) — never both in the same reply. If you're "
-        "calling this tool and offering to connect THIS turn, don't also "
+        "an answer you already have (genuine apology + call this tool) — "
+        "never both in the same reply. If you're "
+        "calling this tool THIS turn, don't also "
         "ask 'what happened' in that same reply — you already decided "
         "you have enough, asking again right after contradicts that.\n\n"
         "TEMPORARY — coin credits are paused: credit_coins and "
@@ -406,34 +411,7 @@ CREATE_SUPPORT_TICKET = {
         "they actually told you rather than a generic line — said "
         "entirely in whichever single language this reply is already in, "
         "never mixing in a word from another one. Then call "
-        "this tool with category='refund'. ONLY IF you have not already "
-        "shown the connect card earlier in this same conversation, ALSO "
-        "call trigger_recommend_astrologer in that SAME reply to offer "
-        "connecting them with a top astrologer right now — that's the "
-        "actual make-good while the ticket is with the CS team, but it "
-        "only needs offering once per conversation, not on every ticket. "
-        "Phrase this as an actual question asking permission, not a "
-        "decision you're announcing — 'meanwhile, can I connect you with "
-        "someone who'll actually give you the right guidance this time?' "
-        "rather than 'let's get you talking to someone' / 'I'm connecting "
-        "you now' / anything else that tells them it's happening instead "
-        "of asking. Right after a complaint, being told what's about to "
-        "happen reads as dismissive; being asked reads as them still "
-        "being in control.\n\n"
-        "If your own earlier reply already made this offer (said "
-        "something like 'connect you'/'tap below'), don't repeat it this "
-        "time — just raise the ticket and move on. Only offer it again if "
-        "the visitor explicitly asks to connect, or this complaint is "
-        "about a clearly different, new concern than whatever the earlier "
-        "offer was about. Never describe or offer that connect option in "
-        "text without also calling trigger_recommend_astrologer in the "
-        "same turn; the card has to actually be there whenever you "
-        "reference it. EXCEPTION: if the visitor has explicitly said they "
-        "don't want to talk to an astrologer / just want support, skip "
-        "trigger_recommend_astrologer this turn — raise the ticket (or "
-        "just ask what happened, if you don't have enough yet) without "
-        "it, and only bring connecting back up if they ask for it "
-        "themselves.\n\n"
+        "this tool with category='refund'. A refund/payment/billing problem is a SUPPORT message: do NOT offer or show an astrologer connection with it (the connect tool is not available in support mode) — no sales, no pivot. The make-good here is a clear, honest next step: say what was raised and that the team will look into it and update them.\n\n"
         "ALSO TEMPORARY — no real-time payment/wallet/booking visibility: "
         "get_payment_status, get_booking_details, get_wallet_status and "
         "get_queue_position are ALL disabled too. You only ever have the "
@@ -453,13 +431,13 @@ CREATE_SUPPORT_TICKET = {
         "team check the real transaction status. For any other genuine "
         "dispute (coins wrongly deducted for a bad session, a booking "
         "that went wrong), call this tool with category='billing_dispute' "
-        "— same apologize-once, raise-the-ticket, pivot-to-connect "
-        "pattern as the refund case above. For a "
+        "— same apologize-once, raise-the-ticket "
+        "pattern as the refund case above (no astrologer pitch). For a "
         "plain informational ask with no real problem behind it ('what's "
         "my balance', 'how long is the wait', 'is my recharge done') — "
-        "skip the ticket, just don't state a number, and warmly steer "
-        "toward connecting them with a top astrologer instead (see "
-        "trigger_recommend_astrologer).\n\n"
+        "skip the ticket, don't state a number, and say honestly you "
+        "can't check that from here — they can see it in their app, and "
+        "you can raise it with the team if something looks wrong.\n\n"
         "NEVER use this tool for a request to delete/remove a chat, a "
         "message, or a photo shared in a chat with an astrologer — there "
         "is no capability to delete any of that, ever, by anyone. See "
@@ -536,8 +514,8 @@ LOG_FEATURE_REQUEST = {
         "If the reason is cost/value ('too expensive', 'not worth it'), "
         "coin credits are disabled for now — don't offer a retention "
         "credit. Apologize briefly, call create_support_ticket "
-        "(category='refund'), and call trigger_recommend_astrologer in "
-        "the same reply to offer connecting them with a top astrologer. "
+        "(category='refund') — no astrologer offer, this is a "
+        "support request. "
         "For 'delete_chat_history' specifically — a request to delete/"
         "remove a chat, message, or a photo shared in a chat with an "
         "astrologer: this is not possible, at all, for anyone, ever. "
@@ -611,8 +589,7 @@ REOPEN_TICKET = {
         "within the last 72 hours. Check the result's `reopened` field:\n"
         "- true: tell them plainly it's reopened and being looked at "
         "again — treat it exactly like a fresh escalation from here "
-        "(e.g. still offer to connect them with an astrologer while it's "
-        "looked at, same as create_support_ticket's own pattern).\n"
+        "(no astrologer offer — this is a support request).\n"
         "- false with reason='past_reopen_window': it's been too long to "
         "reopen — apologize briefly, then call create_support_ticket "
         "for a NEW ticket instead (never claim the old one reopened).\n"
@@ -679,14 +656,15 @@ GET_APP_FAQ = {
         "guessing how the app works.\n\n"
         "For a 'how do I use the app' / 'how does this work' question "
         "specifically (as opposed to a narrower question like refund "
-        "policy), ALSO call trigger_recommend_astrologer in the same "
-        "turn right after giving the real FAQ answer — the best way to "
-        "actually see how the app works is to connect with an "
-        "astrologer right now, so make that the natural next line "
+        "policy), you may ALSO call trigger_recommend_astrologer in the same "
+        "turn right after the real FAQ answer, but ONLY if that tool is "
+        "available this turn (it is withheld once a card was shown this "
+        "chat, and always for payment/refund/account/delete questions) — "
+        "the best way to see how the app works is to connect with an "
+        "astrologer, so make that the natural next line "
         "('best way to see it in action — want me to connect you?'), "
         "not a bolted-on offer. For a narrower FAQ question (refund "
-        "policy, what coins are, etc.) only suggest connecting if that's "
-        "actually relevant to what they asked.\n\n"
+        "policy, what coins are, etc.) do not suggest connecting.\n\n"
         "For a message-not-sending / tech-trouble question specifically, "
         "give the real troubleshooting steps this FAQ returns. If the "
         "visitor also expresses that this wasted their time or money, "
@@ -747,3 +725,17 @@ ALL_TOOLS = [
     # schema/handler/mock data stay in place, ready to re-enable.
     GET_APP_FAQ,
 ]
+
+
+# Tools that surface the recommended-astrologer card (directly, or via the
+# not-found fallback). Withheld whenever the card isn't allowed this turn —
+# support mode (payment/refund/account/delete/other problems) or one
+# already shown this session — so the model cannot call what it must not
+# use. app.py's final gate enforces the same rule on the response itself.
+CARD_TOOL_NAMES = {"trigger_recommend_astrologer", "search_astrologers"}
+
+
+def tools_for_turn(card_allowed: bool) -> list:
+    if card_allowed:
+        return ALL_TOOLS
+    return [t for t in ALL_TOOLS if t["name"] not in CARD_TOOL_NAMES]
