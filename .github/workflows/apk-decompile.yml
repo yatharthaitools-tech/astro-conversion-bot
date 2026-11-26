@@ -1,0 +1,74 @@
+name: APK decompile (JADX)
+
+# Static teardown of an APK stored as a GitHub Release asset.
+# Output is uploaded as a private workflow artifact, never committed.
+# Only run this on a PRIVATE repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag that holds the APK (e.g. apk-upload)"
+        required: true
+      asset_name:
+        description: "APK file name in that release (e.g. app.apk)"
+        required: true
+      jadx_version:
+        description: "JADX version"
+        required: false
+        default: "1.5.0"
+
+permissions:
+  contents: read
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download APK from release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work
+          gh release download "${{ inputs.release_tag }}" \
+            --repo "${{ github.repository }}" \
+            --pattern "${{ inputs.asset_name }}" --dir work
+          ls -lh work
+
+      - name: Install JADX
+        run: |
+          curl -fsSL -o jadx.zip \
+            "https://github.com/skylot/jadx/releases/download/v${{ inputs.jadx_version }}/jadx-${{ inputs.jadx_version }}.zip"
+          unzip -q jadx.zip -d jadx
+
+      - name: Decompile
+        run: |
+          ./jadx/bin/jadx -d out --show-bad-code --threads-count 4 \
+            "work/${{ inputs.asset_name }}" || true
+          # JADX exits non-zero on minor decompile errors; keep going if output exists
+          test -d out/sources
+
+      - name: Quick summary
+        run: |
+          {
+            echo "## Manifest"; echo '```xml'
+            head -c 20000 out/resources/AndroidManifest.xml
+            echo; echo '```'
+            echo "## Permissions"
+            grep -o 'uses-permission[^>]*name="[^"]*"' out/resources/AndroidManifest.xml | sed 's/.*name=//' | sort -u
+            echo "## Hard-coded URLs (top 200)"
+            grep -rhoE 'https?://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+' out/sources out/resources 2>/dev/null | sort | uniq -c | sort -rn | head -200
+          } > out/SUMMARY.md
+          head -c 60000 out/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: decompiled-app
+          path: out
+          retention-days: 7
